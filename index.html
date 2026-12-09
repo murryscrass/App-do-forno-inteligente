@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Chefe Robótico Vertika</title>
+<meta name="claude:search" content="Aplicativo mobile-first para controlar um forno inteligente com cartuchos Mini Chefs: cardápio, agendamento remoto, câmera interna ao vivo ótica e térmica com animação do prato, estoque e perfis da casa. Parecido com apps de eletrodomésticos conectados.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide-react@0.383.0/dist/umd/lucide-react.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:#FAF6F0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.st,.bb{transform-box:fill-box;transform-origin:center;animation:rise 3s ease-out infinite}
+.bb{animation-duration:1.4s}
+@keyframes rise{0%{transform:translateY(0) scale(.6);opacity:.7}100%{transform:translateY(-70px) scale(1.8);opacity:0}}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+@keyframes sOut{0%{transform:translateY(0);opacity:1}100%{transform:translateY(-130px);opacity:0}}
+@keyframes sIn{0%{transform:translateY(-130px);opacity:0}100%{transform:translateY(0);opacity:1}}
+@keyframes tIn{0%{transform:translateY(-30px);opacity:0}100%{transform:translateY(0);opacity:1}}
+.pop{animation:pop .6s ease-out both}.sOut{animation:sOut .8s ease-in both}.sIn{animation:sIn .8s ease-out both}.tIn{animation:tIn .35s ease-out both}
+</style></head>
+<body><div id="root"></div>
+<script>
+const {useState,useEffect,useRef}=React;const html=htm.bind(React.createElement);
+const L=window.lucideReact||window['lucide-react']||{};
+const Ico=({n,s=18,c=''})=>{const C=L[n];return C?React.createElement(C,{size:s,className:c}):null};
+const NV='#162A45',OR='#E86A24';
+/* ---------- Áudio sintetizado ---------- */
+let AC;const ac=()=>{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC};
+function tone(f,d,t='sine',v=.07,at=0){try{const a=ac(),o=a.createOscillator(),g=a.createGain(),s=a.currentTime+at;o.type=t;o.frequency.value=f;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v,s+.01);g.gain.exponentialRampToValueAtTime(.0001,s+d);o.connect(g);g.connect(a.destination);o.start(s);o.stop(s+d+.05)}catch(e){}}
+const SND={click(){tone(160,.08,'square',.05);tone(1100,.06,'triangle',.05,.08);tone(1700,.05,'sine',.04,.14)},
+start(){tone(880,.12,'sine',.08);tone(880,.12,'sine',.08,.2)},
+bell(){[1318,1760,2637].forEach((f,i)=>tone(f,1.8,'sine',.06,i*.03));tone(1318,1.8,'sine',.05,.7)},
+sizzle(){try{const a=ac(),n=a.sampleRate*1.2,b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=b;f.type='highpass';f.frequency.value=3500;g.gain.setValueAtTime(0,a.currentTime);g.gain.linearRampToValueAtTime(.025,a.currentTime+.3);g.gain.linearRampToValueAtTime(0,a.currentTime+1.2);s.connect(f);f.connect(g);g.connect(a.destination);s.start()}catch(e){}}};
+/* ---------- Dados ---------- */
+const CATS={p:'Proteínas',m:'Massas & Grãos',v:'Vegetais Frescos',s:'Molhos & Caldos',t:'Temperos',l:'Laticínios / Sem Lactose'};
+const CH=[
+{id:'c1',cod:'MC-01',nome:'Mini Chef Jovem & Express',cor:'#E86A24',pts:1,foco:'Receitas rápidas, práticas, modernas e temperos marcantes',l:`Tacos de Frango Picantes|15|430|Fácil|wrap||28|38|0|Peito de frango:p4,Tortilhas:m3,Pimenta e páprica:t1,Tomate e alface:v2
+Bowl de Frutas Tropical|10|280|Fácil|bowl|v|6|52|0|Manga e abacaxi:v4,Granola:m2,Iogurte vegetal:l2
+Panqueca de Aveia|12|310|Fácil|bowl|v|14|40|0|Aveia:m3,Ovos:p2,Banana:v2,Mel:s1
+Wrap Crocante de Frango|14|450|Fácil|wrap||30|40|0|Frango empanado:p4,Tortilha:m3,Molho especial:s1,Folhas:v2
+Macarrão Cremoso Express|13|520|Fácil|massa|v|16|70|1|Macarrão:m4,Creme de leite:l3,Queijo:l2,Ervas:t1
+Hambúrguer Gourmet Express|15|610|Médio|burger||36|45|1|Blend bovino:p5,Pão brioche:m3,Queijo cheddar:l2,Molho barbecue:s1,Salada:v1`},
+{id:'c2',cod:'MC-02',nome:'Mini Chef Tradicional & Caseiro',cor:'#2F6FB5',pts:2,foco:'Comida do dia a dia, pratos fartos, massas e carnes',l:`Espaguete à Bolonhesa Caseiro|25|620|Médio|massa||34|78|0|Espaguete:m5,Carne moída:p4,Molho de tomate:s3,Cebola e alho:t1
+Bife Acebolado com Arroz e Feijão|30|680|Médio|carne||42|74|0|Bife:p5,Arroz:m4,Feijão:m3,Cebola:v2
+Nhoque ao Molho Vermelho|22|540|Médio|massa|v|14|88|0|Nhoque:m5,Molho de tomate:s3,Manjericão:t1
+Frango Assado com Batatas Douradas|45|640|Médio|assado|d|44|52|0|Frango:p5,Batatas:v4,Temperos:t2
+Penne aos Quatro Queijos|20|740|Fácil|massa|v|28|80|1|Penne:m4,Mix de queijos:l5,Molho branco:s2`},
+{id:'c3',cod:'MC-03',nome:'Mini Chef Restrições & Porção Reduzida',cor:'#3E8E5A',pts:3,foco:'Zero lactose, porções menores e pratos leves',l:`Filé de Frango Grelhado com Legumes no Vapor|20|320|Fácil|carne||38|14|0|Filé de frango:p3,Legumes:v3,Azeite e ervas:t1
+Sopa Cremosa de Abóbora Zero Lactose|18|210|Fácil|sopa|v|6|32|0|Abóbora:v3,Caldo de legumes:s2,Leite vegetal:l2
+Omelete de Claras e Espinafre|10|180|Fácil|bowl|v|20|4|0|Claras:p2,Espinafre:v2,Temperos:t1
+Tilápia Grelhada com Purê de Mandioquinha Sem Lactose|22|350|Médio|peixe||34|30|0|Tilápia:p3,Mandioquinha:v3,Leite vegetal:l1,Limão e ervas:t1
+Salada Morna de Quinoa com Vegetais|15|290|Fácil|bowl|v|11|42|0|Quinoa:m3,Vegetais:v3,Azeite:s1`},
+{id:'c4',cod:'MC-04',nome:'Mini Chef Família & Grandes Porções',cor:'#7A4FB0',pts:4,foco:'Refeições coletivas e maior quantidade',l:`Lasanha à Bolonhesa Família|50|780|Médio|massa|d|42|70|1|Massa de lasanha:m6,Carne moída:p5,Molho de tomate:s3,Queijo e molho branco:l4
+Frango Assado em Grande Quantidade|55|610|Fácil|assado|d|48|10|0|Frango inteiro:p6,Batatas:v3,Temperos:t2
+Estrogonofe de Frango para a Família|30|560|Fácil|carne||40|44|1|Frango:p5,Creme de leite:l3,Arroz:m4,Molho de tomate:s1
+Arroz de Forno / Carreteiro Familiar|35|590|Médio|carne|d|34|68|1|Arroz:m5,Carne seca:p4,Queijo:l2,Temperos:t1
+Assado de Carne com Legumes para Domingo|75|690|Médio|assado|d|52|34|0|Carne:p6,Legumes:v4,Caldo:s2,Temperos:t1`},
+{id:'c5',cod:'MC-05',nome:'Mini Chef Fit & Leve',cor:'#8AA313',pts:5,price:189,tag:'LANÇAMENTO',foco:'Proteínas magras, grelhados e vegetais',l:`Frango Desfiado Temperado|20|240|Fácil|carne||38|2|0|Frango:p4,Temperos:t2,Caldo:s1
+Bowl Proteico de Grão-de-Bico e Vegetais|15|380|Fácil|bowl|v|18|52|0|Grão-de-bico:m3,Vegetais:v3,Azeite:s1
+Hambúrguer Caseiro de Frango/Peru Grelhado|18|330|Médio|burger||36|20|0|Frango/peru:p4,Pão integral:m2,Folhas:v1
+Couve-Flor Refogada|12|120|Fácil|bowl|v|6|14|0|Couve-flor:v4,Alho:t1,Azeite:s1
+Salmão Grelhado com Aspargos|20|420|Médio|peixe||40|8|0|Salmão:p5,Aspargos:v3,Limão e ervas:t1`},
+{id:'c6',cod:'MC-06',nome:'Mini Chef Kids & Papinhas',cor:'#D6457F',pts:6,price:169,tag:'FAMÍLIA',foco:'Texturas macias, sabores suaves e porções infantis',l:`Papinha de Mandioquinha com Carne|20|190|Fácil|sopa||12|22|0|Mandioquinha:v2,Carne moída:p1,Caldo:s1
+Purê Cremoso de Batata-Doce com Frango|20|210|Fácil|sopa||14|26|1|Batata-doce:v2,Frango:p1,Manteiga:l1
+Bolinho Assado de Legumes Macios|25|160|Fácil|assado|v|6|20|0|Legumes:v2,Farinha de aveia:m1,Ovos:p1
+Macarrãozinho Letrinhas ao Molho Suave|15|230|Fácil|massa|v|8|40|1|Letrinhas:m2,Molho suave:s1,Queijo:l1`}];
+const R=[];CH.forEach(c=>c.l.split('\n').forEach(s=>{const [nome,min,kcal,dif,tipo,tg,P,C,lac,ing]=s.split('|');R.push({id:R.length,c:c.id,nome,min:+min,kcal:+kcal,dif,tipo,v:tg.includes('v'),d:tg.includes('d'),P:+P,C:+C,lac:+lac,ing:ing.split(',').map(x=>{const [n,k]=x.split(':');return{n,cat:k[0],q:+k.slice(1)}})})}));
+const PONTOS=['Tempero Intenso/Picante','Suave','Ao Ponto','Bem Passado','Zero Lactose Estrito'];
+const P0=[{id:'lar',nome:'Larissa',tag:'JOVEM',c:'c1',fav:'Hambúrguer Gourmet Express',n:1,lac:false,veg:false,ponto:'Tempero Intenso/Picante'},
+{id:'mar',nome:'Marcos',c:'c2',fav:'Espaguete à Bolonhesa Caseiro',n:2,lac:false,veg:false,ponto:'Ao Ponto'},
+{id:'lui',nome:'Luiza',c:'c3',fav:'Tilápia Grelhada com Purê de Mandioquinha Sem Lactose',n:1,lac:true,veg:false,ponto:'Zero Lactose Estrito'},
+{id:'fam',nome:'Família',c:'c4',fav:'Lasanha à Bolonhesa Família',n:4,lac:false,veg:false,ponto:'Ao Ponto'}];
+const S0={p:72,m:64,v:24,s:55,t:80,l:48};
+const STEPS=[['PREPARAÇÃO','Dosar ingredientes',0,'Droplets'],['PREPARAÇÃO','Montar camadas no prato',8,'ChefHat'],['PREPARAÇÃO','Pré-aquecer a câmara',25,'Thermometer'],['COZIMENTO','Cozimento principal',40,'Flame'],['COZIMENTO','Dourar e grelhar',70,'Zap'],['COZIMENTO','Finalização e ervas',90,'Star']];
+const VIS={massa:['#EBD08A','#B8482A','#F6E7B8','#5E9B3C'],wrap:['#E8C98F','#C97A3A','#F2D26B','#5E9B3C'],bowl:['#F0E3C0','#E26B4B','#F7C8D0','#6FB04A'],burger:['#D99A55','#7A3B21','#F4C542','#6FB04A'],carne:['#F4EEDD','#B0603A','#C98E5A','#6FB04A'],sopa:['#F0A24A','#E9863A','#FFF4DC','#5E9B3C'],peixe:['#EFE6D0','#E8D2B0','#F6F1E2','#6FB04A'],assado:['#CDA15F','#B8602F','#8A5A32','#E08A3E']};
+/* ---------- Utilidades ---------- */
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const st=p=>p<25?1:p<90?2:3;
+const tmp=p=>p<25?24+p/25*20:p<90?44+171*(1-Math.pow(1-(p-25)/65,3)):215-25*(p-90)/10;
+const hx=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+const mix=(a,b,t)=>{const A=hx(a),B=hx(b);return`rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join()})`};
+const hhmm=d=>new Date(d).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const need=(r,n)=>{const o={};r.ing.forEach(i=>o[i.cat]=(o[i.cat]||0)+i.q*n);return o};
+const enough=(r,n,s)=>{const o=need(r,n);return Object.keys(o).every(k=>s[k]>=o[k])};
+const conflict=(r,pf,po)=>{if(pf.lac&&r.lac&&po!=='Zero Lactose Estrito')return`${pf.nome} tem restrição à lactose e esta receita contém laticínios. Escolha "Zero Lactose Estrito" para usar substitutos.`;if(pf.veg&&!r.v)return`${pf.nome} é vegetariano(a) e esta receita contém carne ou peixe.`;return null};
+/* ---------- Componentes ---------- */
+function Sheet({title,onClose,children}){return html`<div className="fixed inset-0 z-50 bg-black/50 flex items-end justify-center" onClick=${onClose}><div className="bg-[#FAF6F0] w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl p-5 tIn" onClick=${e=>e.stopPropagation()}><div className="flex items-start justify-between gap-3 mb-3"><h3 className="font-bold text-lg leading-tight" style=${{color:NV}}>${title}</h3><button onClick=${onClose} className="p-1.5 rounded-full bg-white border border-[#E8DFD5]"><${Ico} n="X" s=${18}/></button></div>${children}</div></div>`}
+const Chip=({on,children,...p})=>html`<button ...${p} className=${'px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap '+(on?'text-white border-transparent':'bg-white text-slate-600 border-[#E8DFD5]')} style=${on?{background:OR}:{}}>${children}</button>`;
+
+function Cam({j,mode}){
+ const p=j?j.p:0,tp=j?tmp(p):24,T=VIS[j?j.r.tipo:'massa'];
+ const a=clamp(p/25)*4,k=clamp((p-25)/65),heat=j&&p>=25?clamp((tp-50)/165):0,fin=p>=90;
+ const th=mode==='t',br=(c,f)=>mix(c,'#5a2e12',k*f),op=i=>j?clamp(a-i):0,gc=mix('#444444','#ff5a1f',heat);
+ const hue=260-215*clamp(tp/215);
+ const idx=Math.min(3,Math.floor(a)),fr=a-Math.floor(a),ny=40+60*Math.sin(fr*Math.PI),ax=[150,128,150,150][idx];
+ const labels=['Dosando base','Depositando proteína','Aplicando molho e queijo','Adicionando vegetais'];
+ const nst=j?Math.floor(heat*6):0;
+ return html`<div className="relative rounded-xl overflow-hidden" style=${{background:'#0e1b2d'}}>
+ <svg viewBox="0 0 300 220" className="w-full block" style=${{filter:th?'grayscale(1) contrast(1.3)':'none'}}>
+  <defs><filter id="gl"><feGaussianBlur stdDeviation="4"/></filter></defs>
+  <rect width="300" height="220" fill=${th?'#222':mix('#1d2a3d','#43281a',heat)}/>
+  ${[12,20].map(y=>html`<g key=${'t'+y}><line x1="30" x2="270" y1=${y} y2=${y} stroke=${gc} strokeWidth="4" strokeLinecap="round"/><line x1="30" x2="270" y1=${y} y2=${y} stroke="#ff7a30" strokeWidth="8" opacity=${heat} filter="url(#gl)"/></g>`)}
+  ${[204,212].map(y=>html`<g key=${'b'+y}><line x1="30" x2="270" y1=${y} y2=${y} stroke=${gc} strokeWidth="4" strokeLinecap="round"/><line x1="30" x2="270" y1=${y} y2=${y} stroke="#ff4a1c" strokeWidth="8" opacity=${heat} filter="url(#gl)"/></g>`)}
+  <ellipse cx="150" cy="158" rx="104" ry="30" fill="#e9e3d6"/><ellipse cx="150" cy="154" rx="98" ry="27" fill="#f7f4ec" stroke="#d6cdbb"/>
+  ${!j&&html`<ellipse cx="150" cy="150" rx="70" ry="17" fill="none" stroke="#6b7f99" strokeDasharray="5 4"/>`}
+  ${j&&html`<g>
+   <ellipse cx="150" cy="150" rx="70" ry="18" fill=${br(T[0],.5)} opacity=${op(0)}/>
+   <g opacity=${op(1)}>${[[112,138],[142,131],[172,140],[128,151]].map((c,i)=>html`<rect key=${i} x=${c[0]} y=${c[1]} width="30" height="14" rx="7" fill=${br(T[1],.7)}/>`)}</g>
+   <ellipse cx="150" cy="143" rx="46" ry="9" fill=${br(T[2],.5)} opacity=${op(2)*.8}/>
+   <g opacity=${op(3)}>${[[108,147],[192,149],[150,127],[126,134],[176,133]].map((c,i)=>html`<circle key=${i} cx=${c[0]} cy=${c[1]} r="6" fill=${T[3]}/>`)}</g>
+   <g opacity=${clamp((p-90)/10)}>${[[140,130],[160,136],[150,146],[128,142],[172,144]].map((c,i)=>html`<circle key=${i} cx=${c[0]} cy=${c[1]} r="2.5" fill="#2f7d32"/>`)}</g>
+  </g>`}
+  ${j&&!j.done&&p<25&&j.run&&html`<g><rect x=${ax-4} y="0" width="8" height=${ny} fill="#9fb0c8"/><polygon points=${`${ax-8},${ny} ${ax+8},${ny} ${ax},${ny+12}`} fill="#cfd8e6"/><circle cx=${ax} cy=${ny+18+fr*20} r="3.5" fill=${T[idx]}/></g>`}
+  ${j&&(j.tipo==='x'||['massa','sopa'].includes(j.r.tipo))&&k>0&&!fin&&[0,1,2,3,4,5].map(i=>html`<circle key=${'bb'+i} className="bb" cx=${112+i*15} cy="145" r="3" fill="#fff" opacity=".6" style=${{animationDelay:i*.25+'s'}}/>`)}
+  ${j&&[0,1,2,3,4,5].slice(0,fin?3:nst).map(i=>html`<circle key=${'s'+i} className="st" cx=${118+i*13} cy="125" r="7" fill="#fff" opacity=".5" style=${{animationDelay:i*.5+'s'}}/>`)}
+  ${fin&&j&&html`<rect width="300" height="220" fill="#FFC857" opacity=".18"/>`}
+ </svg>
+ ${th&&html`<div className="absolute inset-0 pointer-events-none" style=${{mixBlendMode:'color',opacity:.9,background:`radial-gradient(circle at 50% 66%,hsl(${hue},100%,55%) 0%,hsl(${hue+40},90%,40%) 35%,hsl(265,80%,25%) 90%)`}}/>`}
+ ${!j&&html`<div className="absolute inset-x-0 bottom-3 text-center text-[11px] text-slate-300 px-4">Câmera interna em stand-by • Inicie o preparo para ver a ação</div>`}
+ ${j&&j.run&&!j.done&&p<25&&html`<div className="absolute left-2 bottom-2 text-[11px] bg-black/50 text-white px-2 py-1 rounded">🤖 ${labels[idx]}</div>`}
+ ${j&&p>=25&&p<90&&html`<div className="absolute left-2 bottom-2 text-[11px] bg-black/50 text-white px-2 py-1 rounded">🔥 Resistências ativas • ${th?'Mapa de calor':'Reação de Maillard'}</div>`}
+ ${j&&p>=97&&html`<div className="absolute inset-x-3 top-8 pop text-center rounded-xl py-2 px-3 text-sm font-bold text-white shadow-lg" style=${{background:OR}}>✨ Prato Finalizado e Pronto para Servir!</div>`}
+ </div>`}
+
+function RecipeModal({r,pf,stock,cart,onStart,onClose}){
+ const [n,setN]=useState(pf.n),[po,setPo]=useState(pf.ponto),[mode,setMode]=useState('now'),[time,setTime]=useState('20:00'),[ack,setAck]=useState(false);
+ const cf=conflict(r,pf,po),ok=enough(r,n,stock),nd=need(r,n),ch=CH.find(c=>c.id===r.c);
+ return html`<${Sheet} title=${r.nome} onClose=${onClose}>
+ <div className="text-xs text-slate-500 mb-3">★ ${ch.cod} • ${ch.nome} • ${r.min} min • ${r.dif}</div>
+ <div className="grid grid-cols-3 gap-2 mb-4 text-center">${[['Calorias',r.kcal+' kcal'],['Proteínas',r.P+' g'],['Carboidratos',r.C+' g']].map(x=>html`<div key=${x[0]} className="bg-white border border-[#E8DFD5] rounded-xl py-2"><div className="text-[10px] text-slate-500">${x[0]} /porção</div><div className="font-bold text-sm" style=${{color:NV}}>${x[1]}</div></div>`)}</div>
+ <div className="text-xs font-bold text-slate-500 mb-1">INGREDIENTES DOSADOS AUTOMATICAMENTE</div>
+ <div className="bg-white border border-[#E8DFD5] rounded-xl divide-y divide-[#F1EAE0] mb-4">${r.ing.map(i=>html`<div key=${i.n} className="flex items-center justify-between px-3 py-2 text-sm"><span>${i.n} <span className="text-[10px] text-slate-400">• ${CATS[i.cat]}</span></span><span className=${'flex items-center gap-1 text-xs font-semibold '+(stock[i.cat]>=nd[i.cat]?'text-green-700':'text-red-600')}>${i.q*n}% <${Ico} n=${stock[i.cat]>=nd[i.cat]?'Check':'AlertTriangle'} s=${14}/></span></div>`)}</div>
+ <div className="text-xs font-bold text-slate-500 mb-1">PORÇÕES</div>
+ <div className="flex gap-2 mb-4">${[1,2,3,4].map(x=>html`<${Chip} key=${x} on=${n===x} onClick=${()=>setN(x)}>${x===4?'4+':x} ${x===1?'porção':'porções'}<//>`)}</div>
+ <div className="text-xs font-bold text-slate-500 mb-1">AJUSTE DE PREPARO / PONTO</div>
+ <div className="flex flex-wrap gap-2 mb-4">${PONTOS.map(x=>html`<${Chip} key=${x} on=${po===x} onClick=${()=>setPo(x)}>${x}<//>`)}</div>
+ <div className="text-xs font-bold text-slate-500 mb-1">MODO DE INÍCIO</div>
+ <div className="space-y-2 mb-4">
+  ${[['now','Preparar Agora'],['arrive','Agendar para Chegada em Casa'],['in30','Daqui a 30 min']].map(x=>html`<label key=${x[0]} className=${'flex items-center gap-2 p-3 rounded-xl border text-sm cursor-pointer '+(mode===x[0]?'border-[#E86A24] bg-orange-50':'border-[#E8DFD5] bg-white')}><input type="radio" checked=${mode===x[0]} onChange=${()=>setMode(x[0])}/> ${x[1]}</label>`)}
+  ${mode==='arrive'&&html`<div className="flex items-center gap-2 text-sm bg-white border border-[#E8DFD5] rounded-xl p-3">Pronto às <input type="time" value=${time} onChange=${e=>setTime(e.target.value||'20:00')} className="border border-[#E8DFD5] rounded-lg px-2 py-1"/></div>`}
+  ${mode!=='now'&&html`<div className="text-[11px] text-slate-500">O forno calcula sozinho a hora exata de ligar (${r.min} min de preparo) para a comida chegar quente.</div>`}
+ </div>
+ ${cf&&html`<div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl p-3 mb-3 flex gap-2"><${Ico} n="AlertTriangle" s=${16}/><div>${cf}<label className="flex items-center gap-2 mt-2 font-semibold"><input type="checkbox" checked=${ack} onChange=${e=>setAck(e.target.checked)}/> Estou ciente e quero continuar</label></div></div>`}
+ ${pf.lac&&r.lac&&po==='Zero Lactose Estrito'&&html`<div className="bg-green-50 border border-green-200 text-green-700 text-xs rounded-xl p-3 mb-3">✓ Substituições sem lactose aplicadas para ${pf.nome}.</div>`}
+ ${!ok&&html`<div className="text-xs text-red-600 mb-2 font-semibold">Estoque insuficiente para ${n===4?'4+':n} porção(ões). Reabasteça na aba Estoque.</div>`}
+ <button disabled=${!ok||(cf&&!ack)} onClick=${()=>onStart({n,po,mode,time})} className="w-full py-3.5 rounded-2xl text-white font-bold disabled:opacity-40" style=${{background:NV}}>${r.c!==cart?'ENCAIXAR CARTUCHO E ':''}${mode==='now'?'PREPARAR AGORA':'AGENDAR PREPARO'}</button>
+ <//>`}
+
+function App(){
+ const [snd,setSnd]=useState(true),[tab,setTab]=useState('inicio'),[profId,setProfId]=useState('lar'),[cart,setCart]=useState('c1');
+ const [owned,setOwned]=useState(['c1','c2','c3','c4']),[wish,setWish]=useState([]),[stock,setStock]=useState(S0),[profs,setProfs]=useState(P0);
+ const [job,setJob]=useState(null),[hist,setHist]=useState([{nome:'Frango Assado com Batatas Douradas',quem:'Marcos',q:'Ontem, 19:42'},{nome:'Macarrão Cremoso Express',quem:'Larissa',q:'Ontem, 13:05'},{nome:'Sopa Cremosa de Abóbora Zero Lactose',quem:'Luiza',q:'Seg, 20:10'}]);
+ const [toasts,setToasts]=useState([]),[log,setLog]=useState([]),[modal,setModal]=useState(null),[swap,setSwap]=useState(null);
+ const [filt,setFilt]=useState('Todos'),[q,setQ]=useState(''),[scope,setScope]=useState('cart'),[cam,setCam]=useState('o');
+ const J=useRef(null),SR=useRef(true),F=useRef({});SR.current=snd;
+ const pf=profs.find(x=>x.id===profId),chart=CH.find(c=>c.id===cart);
+ const play=k=>{if(SR.current)SND[k]()};
+ const notify=m=>{const id=Math.random();setToasts(t=>[...t,{id,m}]);setLog(l=>[{id,m,t:hhmm(Date.now())},...l]);setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),3800)};
+ const upd=j=>{J.current=j;setJob(j)};
+ const busy=()=>J.current&&!J.current.done;
+ const advance=np=>{const j=J.current;let n={...j,p:np};const s0=st(j.p),s1=st(np);
+  if(s0<2&&s1>=2)notify('Cozimento iniciado: resistências ativadas');
+  if(!j.pre&&tmp(np)>=180){n.pre=true;notify('Pré-aquecimento concluído: 180°C')}
+  if(s0<3&&s1>=3)notify('Finalização: temperos e ervas aplicados');
+  if(np>=100){n.p=100;n.done=true;n.run=false;play('bell');notify(`Seu ${j.r.nome} está pronto!`);setHist(h=>[{nome:j.r.nome,quem:j.quem,q:'Hoje, '+hhmm(Date.now())},...h])}
+  upd(n)};
+ F.current.tick=()=>{const j=J.current;if(!j)return;if(j.sched){if(Date.now()>=j.sched.startAt)F.current.begin();return}
+  if(j.done||j.paused||!j.run)return;advance(Math.min(100,j.p+.25*j.speed*100/(j.min*60)))};
+ F.current.begin=()=>{upd({...J.current,sched:null,run:true,t0:Date.now()});play('start');notify('Preparo agendado iniciado: '+J.current.r.nome)};
+ useEffect(()=>{const id=setInterval(()=>F.current.tick(),250);return()=>clearInterval(id)},[]);
+ const stg=job?st(job.p):0;
+ useEffect(()=>{if(!snd||!job||!job.run||job.paused||job.done||stg!==2)return;SND.sizzle();const id=setInterval(SND.sizzle,1400);return()=>clearInterval(id)},[snd,job&&job.run,job&&job.paused,job&&job.done,stg]);
+ useEffect(()=>{setTimeout(()=>notify('Base conectada: Cartucho Jovem & Express reconhecido e calibrado'),500)},[]);
+ const swapTo=(id,cb)=>{if(id===cart){cb&&cb();return}
+  if(busy()){notify('Finalize ou cancele o preparo antes de trocar o cartucho');return}
+  const to=CH.find(c=>c.id===id);setModal(null);setSwap({from:chart,to,ph:'out'});
+  setTimeout(()=>{setSwap(s=>s&&{...s,ph:'in'});play('click')},850);
+  setTimeout(()=>{setCart(id);setSwap(null);notify(`Cartucho ${to.nome.replace('Mini Chef ','')} reconhecido e calibrado`);cb&&cb()},1800)};
+ const selProf=id=>{const x=profs.find(p=>p.id===id);setProfId(id);play('click');if(x.c!==cart&&owned.includes(x.c)){swapTo(x.c)}else notify(`Perfil ${x.nome} calibrado: porções e alertas de restrição ajustados`)};
+ const start=(r,n,po,mode,time)=>{
+  if(busy()){notify('Já existe um preparo em andamento ou agendado');return false}
+  if(!enough(r,n,stock)){notify('Estoque insuficiente para esta receita');return false}
+  let sched=null;
+  if(mode!=='now'){const now=Date.now();let ready;if(mode==='in30')ready=now+30*60000;else{const [h,m]=time.split(':');const d=new Date();d.setHours(+h,+m,0,0);if(d<=now)d.setDate(d.getDate()+1);ready=+d}
+   const startAt=ready-r.min*60000;if(startAt>now+1500)sched={startAt,ready};else notify('Tempo curto até o horário: preparo iniciado agora')}
+  const nd=need(r,n);setStock(s=>{const o={...s};Object.keys(nd).forEach(k=>o[k]=Math.max(0,o[k]-nd[k]));return o});
+  upd({r,n,po,quem:pf.nome,min:r.min,p:0,speed:1,run:!sched,paused:false,pre:false,done:false,sched,t0:Date.now()});
+  if(sched)notify(`Agendado: liga às ${hhmm(sched.startAt)} • pronto às ${hhmm(sched.ready)}`);else{play('start');notify(`Preparo iniciado: ${r.nome}`)}
+  setModal(null);setTab('cam');return true};
+ const quick=()=>{const r=R.find(x=>x.nome===pf.fav);if(!owned.includes(r.c)){notify('Cartucho do prato favorito não está ativo');return}
+  if(conflict(r,pf,pf.ponto)){setModal({t:'rec',r});return}
+  swapTo(r.c,()=>start(r,pf.n,pf.ponto,'now'))};
+ const openR=r=>{if(!owned.includes(r.c)){notify('Cartucho bloqueado: adicione-o na aba Mini Chefs');setTab('chefs');return}setModal({t:'rec',r})};
+ const refill=k=>{setStock(s=>k?{...s,[k]:100}:Object.fromEntries(Object.keys(s).map(x=>[x,100])));play('click');notify(k?`${CATS[k]} reabastecido(a)`:'Todos os compartimentos reabastecidos')};
+ const low=Object.values(stock).filter(v=>v<25).length;
+ const live=job&&!job.done;
+ const setP=(f)=>setProfs(ps=>ps.map(x=>x.id===profId?{...x,...f}:x));
+
+ /* ---------- Telas ---------- */
+ const Card=({children,className='',...p})=>html`<div ...${p} className=${'bg-white border border-[#E8DFD5] rounded-2xl shadow-sm '+className}>${children}</div>`;
+ const Back=()=>html`<button onClick=${()=>setTab('inicio')} className="flex items-center gap-1 text-sm font-semibold mb-3" style=${{color:NV}}><${Ico} n="ArrowLeft" s=${16}/> Voltar</button>`;
+ const home=()=>html`<div>
+  <div className="px-4 pt-4 pb-5 text-white" style=${{background:NV}}>
+   <div className="flex items-start justify-between"><div><div className="font-extrabold tracking-widest text-lg">CHEFE ROBÓTICO</div><div className="text-[11px] tracking-wider opacity-70">VERTIKA • BASE & CARTUCHOS</div></div>
+   <div className="flex gap-2"><button onClick=${()=>{setSnd(!snd);if(!snd)setTimeout(()=>SND.click(),50)}} className="p-2 rounded-full bg-white/10" aria-label="Som"><${Ico} n=${snd?'Volume2':'VolumeX'} s=${18}/></button>
+   <button onClick=${()=>setModal({t:'notif'})} className="p-2 rounded-full bg-white/10 relative"><${Ico} n="Bell" s=${18}/>${log.length>0&&html`<span className="absolute -top-1 -right-1 text-[10px] rounded-full px-1.5 font-bold" style=${{background:OR}}>${log.length}</span>`}</button></div></div>
+   <div className="flex items-center justify-between mt-3 text-xs"><span className="text-green-300">● Conectado via Wi-Fi (Casa)</span><span className="flex items-center gap-1"><${Ico} n="Thermometer" s=${14}/> Câmara: ${Math.round(job&&!job.sched?tmp(job.p):24)}°C</span></div>
+   <div className="mt-3 flex items-center justify-between bg-white/10 rounded-xl px-3 py-2"><div className="flex items-center gap-2 min-w-0"><span className="w-3 h-8 rounded" style=${{background:chart.cor}}></span><div className="min-w-0"><div className="text-[10px] opacity-70">ENCAIXADO:</div><div className="text-sm font-bold truncate">${chart.nome}</div></div></div>
+   <button onClick=${()=>setModal({t:'pick'})} className="text-xs font-bold px-3 py-1.5 rounded-full" style=${{background:OR}}>Trocar ⇄</button></div>
+  </div>
+  <div className="p-4 space-y-4">
+   <div><div className="font-bold mb-2" style=${{color:NV}}>Olá! Quem vai cozinhar hoje?</div>
+   <div className="grid grid-cols-2 gap-2">${profs.map(x=>{const c=CH.find(k=>k.id===x.c);return html`<button key=${x.id} onClick=${()=>selProf(x.id)} className=${'text-left bg-white rounded-2xl p-3 border-2 shadow-sm '+(x.id===profId?'border-[#E86A24]':'border-[#E8DFD5]')}>
+    <div className="flex items-center justify-between"><span className="font-bold" style=${{color:NV}}>${x.nome}</span>${x.tag&&html`<span className="text-[9px] font-bold text-white px-1.5 py-0.5 rounded" style=${{background:OR}}>${x.tag}</span>`}</div>
+    <div className="text-[11px] text-slate-500 leading-tight mt-1">${c.nome}</div><div className="text-[11px] mt-1" style=${{color:OR}}>♥ ${x.fav}</div></button>`})}</div></div>
+   <div className="grid grid-cols-3 gap-2">
+    <${Card} className="p-3 text-center relative" onClick=${()=>setTab('estoque')}><${Ico} n="Boxes" c="mx-auto" s=${22}/><div className="text-xs font-bold mt-1">Estoque</div>${low>0&&html`<span className="absolute top-1 right-1 text-[10px] text-white rounded-full px-1.5 bg-red-500 font-bold">${low}⚠</span>`}<//>
+    <${Card} className="p-3 text-center relative" onClick=${()=>setTab('cam')}><${Ico} n="CalendarClock" c="mx-auto" s=${22}/><div className="text-xs font-bold mt-1">Cronograma</div>${live&&html`<span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full animate-pulse" style=${{background:OR}}></span>`}<//>
+    <${Card} className="p-3 text-center" onClick=${()=>setTab('chefs')}><${Ico} n="ChefHat" c="mx-auto" s=${22}/><div className="text-xs font-bold mt-1">Mini Chefs</div><//></div>
+   <div className="space-y-2">
+    <button onClick=${()=>setTab('cardapio')} className="w-full py-4 rounded-2xl text-white font-bold tracking-wide shadow" style=${{background:NV}}>ESCOLHER COMIDA</button>
+    <button onClick=${quick} className="w-full py-4 rounded-2xl text-white font-bold tracking-wide shadow flex items-center justify-center gap-2" style=${{background:OR}}><${Ico} n="Zap" s=${18}/> O DE SEMPRE!</button></div>
+  </div></div>`;
+
+ const menu=()=>{const f=['Todos','Refeição em 15min','Sem Lactose','Opção Vegetariana','Almoço de Domingo'];
+  const list=R.filter(r=>(scope==='all'||r.c===cart)&&(filt==='Todos'||(filt===f[1]&&r.min<=15)||(filt===f[2]&&!r.lac)||(filt===f[3]&&r.v)||(filt===f[4]&&r.d))&&r.nome.toLowerCase().includes(q.toLowerCase()));
+  return html`<div className="p-4"><${Back}/><h2 className="font-bold text-xl mb-3" style=${{color:NV}}>Cardápio Inteligente</h2>
+  <div className="relative mb-3"><span className="absolute left-3 top-2.5 text-slate-400"><${Ico} n="Search" s=${16}/></span><input value=${q} onChange=${e=>setQ(e.target.value)} placeholder="Buscar receita..." className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#E8DFD5] bg-white text-sm"/></div>
+  <div className="flex gap-2 overflow-x-auto pb-2 mb-2">${f.map(x=>html`<${Chip} key=${x} on=${filt===x} onClick=${()=>setFilt(x)}>${x}<//>`)}</div>
+  <div className="flex gap-2 mb-3"><${Chip} on=${scope==='cart'} onClick=${()=>setScope('cart')}>Cartucho encaixado<//><${Chip} on=${scope==='all'} onClick=${()=>setScope('all')}>Todos os Mini Chefs<//></div>
+  <div className="space-y-2">${list.map(r=>{const c=CH.find(k=>k.id===r.c),lk=!owned.includes(r.c),ok=enough(r,pf.n,stock),cf=conflict(r,pf,pf.ponto);
+   return html`<${Card} key=${r.id} className="p-3 flex gap-3 items-center" onClick=${()=>openR(r)}>
+   <div className="w-1.5 self-stretch rounded" style=${{background:c.cor}}></div>
+   <div className="flex-1 min-w-0"><div className="text-[10px] font-bold" style=${{color:c.cor}}>★ ${c.cod}${lk?' • BLOQUEADO':''}</div><div className="font-semibold text-sm leading-tight" style=${{color:NV}}>${r.nome}</div>
+   <div className="text-[11px] text-slate-500 mt-1">${r.min} min • ${r.kcal} kcal • ${r.dif}${r.lac?'':' • Sem lactose'}</div>
+   ${cf&&html`<div className="text-[10px] text-red-600 font-semibold mt-0.5">⚠ Alerta de restrição para ${pf.nome}</div>`}</div>
+   <${Ico} n=${lk?'Lock':ok?'Check':'AlertTriangle'} s=${18} c=${lk?'text-slate-400':ok?'text-green-600':'text-red-500'}/><//>`})}
+  ${list.length===0&&html`<div className="text-center text-sm text-slate-500 py-8">Nenhuma receita encontrada com esses filtros.</div>`}</div></div>`};
+
+ const camv=()=>{const p=job?job.p:0,tp=job?tmp(p):24,hum=job?(st(p)===2?Math.round(30+tp/215*50):st(p)===3?35:25):25;
+  const nxt=i=>i<STEPS.length-1?STEPS[i+1][2]:100,base=job?(job.sched?job.sched.startAt:job.t0):Date.now();
+  return html`<div className="p-4"><${Back}/>
+  <div className="rounded-2xl p-3 text-white" style=${{background:NV}}>
+   <div className="text-[11px] font-bold mb-2 flex items-center justify-between"><span className="text-red-300">● CAM-01 • Câmera Embutida • Visão Ótica & Térmica</span></div>
+   <${Cam} j=${job} mode=${cam==='t'?'t':'o'}/>
+   <div className="grid grid-cols-2 gap-2 my-2">${[['o','Modo Ótico (Visual Real)'],['t','Modo Térmico (Mapa de Calor)']].map(x=>html`<button key=${x[0]} onClick=${()=>setCam(x[0])} className=${'text-[11px] py-1.5 rounded-lg font-semibold '+(cam===x[0]?'text-white':'bg-white/10 text-white/70')} style=${cam===x[0]?{background:OR}:{}}>${x[1]}</button>`)}</div>
+   <div className="grid grid-cols-3 gap-2 text-center">${[['Temp. Interna',Math.round(tp)+'°C'],['Umidade/Vapor',hum+'%'],['Progresso',Math.round(p)+'%']].map(x=>html`<div key=${x[0]} className="bg-white/10 rounded-lg py-1.5"><div className="text-[10px] opacity-70">${x[0]}</div><div className="font-bold">${x[1]}</div></div>`)}</div>
+   <div className="h-1.5 bg-white/15 rounded mt-2 overflow-hidden"><div className="h-full" style=${{width:p+'%',background:OR}}></div></div>
+   <div className="mt-3 text-[10px] font-bold opacity-70">PAINEL DE DEMONSTRAÇÃO</div>
+   <div className="flex gap-2 mt-1">${[1,5,20].map(s=>html`<button key=${s} disabled=${!job} onClick=${()=>upd({...J.current,speed:s})} className=${'flex-1 text-xs py-1.5 rounded-lg font-bold disabled:opacity-40 '+(job&&job.speed===s?'text-white':'bg-white/10')} style=${job&&job.speed===s?{background:OR}:{}}>${s}x</button>`)}
+   <button disabled=${!live||!!(job&&job.sched)} onClick=${()=>advance(p<25?25:p<90?90:100)} className="flex-[2] text-xs py-1.5 rounded-lg font-bold bg-white/10 disabled:opacity-40">Avançar Etapa ⏭</button></div>
+  </div>
+  ${job&&html`<div className="mt-3 text-sm"><b style=${{color:NV}}>${job.r.nome}</b> • ${job.n===4?'4+':job.n} porção(ões) • ${job.po}</div>`}
+  ${job&&job.sched&&html`<${Card} className="p-3 mt-2 text-sm border-orange-300">⏰ Agendado: liga às <b>${hhmm(job.sched.startAt)}</b> • pronto às <b>${hhmm(job.sched.ready)}</b><//>`}
+  <div className="mt-3 text-xs font-bold text-slate-500">TIMELINE ${job?'':'(aguardando preparo)'}</div>
+  <div className="mt-2 relative pl-2">${STEPS.map((s,i)=>{const done=job&&p>=nxt(i),act=job&&!done&&p>=s[2]&&!job.sched;const tm=job?hhmm(base+s[2]/100*job.min*60000):'--:--';
+   return html`<div key=${i} className="flex gap-3 pb-3 relative">${i<STEPS.length-1&&html`<div className="absolute left-[15px] top-8 bottom-0 w-0.5 bg-[#E8DFD5]"></div>`}
+   <div className=${'w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white '+(act?'animate-pulse':'')} style=${{background:done?'#3E8E5A':act?OR:'#CFC6B8'}}><${Ico} n=${done?'Check':s[3]} s=${16}/></div>
+   <div><div className="text-[9px] font-bold text-slate-400">${s[0]}</div><div className=${'text-sm '+(act?'font-bold':'')} style=${{color:NV}}>${s[1]}</div><div className="text-[11px] text-slate-500">${tm}${done?' ✓':''}</div></div></div>`})}</div>
+  <div className="grid grid-cols-2 gap-2 mt-2">
+   <button onClick=${()=>{if(live){upd(null);notify('Preparo cancelado')}else if(job)upd(null);setTab('cardapio')}} className="py-3 rounded-xl text-xs font-bold bg-white border border-[#E8DFD5]" style=${{color:NV}}>TROCAR COMIDA</button>
+   <button onClick=${()=>job&&!job.done?setModal({t:'adj'}):notify('Inicie um preparo para ajustar os tempos')} className="py-3 rounded-xl text-xs font-bold bg-white border border-[#E8DFD5]" style=${{color:NV}}>AJUSTAR TEMPOS</button></div>
+  ${job&&job.done?html`<button onClick=${()=>{upd(null)}} className="w-full mt-2 py-3.5 rounded-2xl text-white font-bold" style=${{background:NV}}>NOVO PREPARO</button>`
+  :job&&job.sched?html`<button onClick=${()=>F.current.begin()} className="w-full mt-2 py-3.5 rounded-2xl text-white font-bold flex items-center justify-center gap-2" style=${{background:OR}}><${Ico} n="Play" s=${18}/> INICIAR AGORA</button>`
+  :job?html`<button onClick=${()=>{const j=J.current;upd({...j,paused:!j.paused});notify(j.paused?'Preparo retomado':'Preparo pausado')}} className="w-full mt-2 py-3.5 rounded-2xl text-white font-bold flex items-center justify-center gap-2" style=${{background:job.paused?OR:NV}}><${Ico} n=${job.paused?'Play':'Pause'} s=${18}/> ${job.paused?'RETOMAR':'PAUSAR'}</button>`
+  :html`<button onClick=${()=>setTab('cardapio')} className="w-full mt-2 py-3.5 rounded-2xl text-white font-bold flex items-center justify-center gap-2" style=${{background:OR}}><${Ico} n="Play" s=${18}/> INICIAR AGORA</button>`}
+  </div>`};
+
+ const chefs=()=>html`<div className="p-4"><h2 className="font-bold text-xl mb-1" style=${{color:NV}}>Mini Chefs</h2><div className="text-xs text-slate-500 mb-3">Cartuchos físicos com cor, relevo tátil e código para acessibilidade.</div>
+  <div className="space-y-3">${CH.filter(c=>owned.includes(c.id)).map(c=>html`<${Card} key=${c.id} className="overflow-hidden"><div className="h-2" style=${{background:c.cor}}></div><div className="p-3">
+   <div className="flex items-center justify-between"><span className="text-xs font-bold" style=${{color:c.cor}}>★ ${c.cod}</span>${c.id===cart?html`<span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">ENCAIXADO</span>`:html`<button onClick=${()=>swapTo(c.id)} className="text-xs font-bold text-white px-3 py-1 rounded-full" style=${{background:NV}}>Encaixar ⇄</button>`}</div>
+   <div className="font-bold mt-1" style=${{color:NV}}>${c.nome}</div><div className="text-xs text-slate-500">${c.foco}</div>
+   <div className="text-[11px] mt-2 text-slate-600">Código tátil: <span className="tracking-widest">${'●'.repeat(c.pts)}</span> • ${R.filter(r=>r.c===c.id).length} receitas</div></div><//>`)}</div>
+  <h3 className="font-bold mt-6 mb-2" style=${{color:NV}}>Loja de Expansão</h3>
+  <div className="space-y-3">${CH.filter(c=>!owned.includes(c.id)).map(c=>html`<${Card} key=${c.id} className="overflow-hidden"><div className="h-2" style=${{background:c.cor}}></div><div className="p-3">
+   <div className="flex items-center justify-between"><span className="text-xs font-bold" style=${{color:c.cor}}>★ ${c.cod}</span><span className="text-[10px] font-bold text-white px-2 py-0.5 rounded-full" style=${{background:OR}}>${c.tag}</span></div>
+   <div className="font-bold mt-1" style=${{color:NV}}>${c.nome}</div><div className="text-xs text-slate-500">${c.foco}</div>
+   <div className="text-[11px] text-slate-600 mt-1">Código tátil: <span className="tracking-widest">${'●'.repeat(c.pts)}</span> • R$ ${c.price.toFixed(2).replace('.',',')}</div>
+   <div className="text-[11px] text-slate-500 mt-1">${R.filter(r=>r.c===c.id).map(r=>r.nome).join(' • ')}</div>
+   ${wish.includes(c.id)?html`<div className="flex gap-2 mt-3"><button onClick=${()=>{setOwned(o=>[...o,c.id]);setWish(w=>w.filter(x=>x!==c.id));play('click');notify(`${c.nome} ativado! Novas receitas liberadas`)}} className="flex-1 py-2.5 rounded-xl text-white text-xs font-bold" style=${{background:OR}}>Comprar e ativar • R$ ${c.price.toFixed(2).replace('.',',')}</button><button onClick=${()=>setWish(w=>w.filter(x=>x!==c.id))} className="px-3 rounded-xl border border-[#E8DFD5] text-xs">Remover</button></div>`
+   :html`<button onClick=${()=>{setWish(w=>[...w,c.id]);notify('Adicionado à Lista de Expansão')}} className="w-full mt-3 py-2.5 rounded-xl border-2 text-xs font-bold" style=${{borderColor:OR,color:OR}}>+ Adicionar à Lista de Expansão</button>`}</div><//>`)}
+  ${CH.every(c=>owned.includes(c.id))&&html`<div className="text-center text-sm text-slate-500">Todos os módulos ativados 🎉</div>`}</div></div>`;
+
+ const estoque=()=>html`<div className="p-4"><div className="flex items-center justify-between mb-3"><h2 className="font-bold text-xl" style=${{color:NV}}>Estoque Inteligente</h2><button onClick=${()=>refill()} className="text-xs font-bold text-white px-3 py-2 rounded-xl" style=${{background:NV}}>Reabastecer Tudo</button></div>
+  <div className="space-y-2">${Object.keys(CATS).map(k=>{const v=stock[k],c=v<25?'#DC2626':v<50?OR:'#3E8E5A';return html`<${Card} key=${k} className="p-3"><div className="flex items-center justify-between text-sm"><span className="font-semibold" style=${{color:NV}}>${CATS[k]}</span><span className="font-bold" style=${{color:c}}>${Math.round(v)}%</span></div>
+   <div className="h-2.5 bg-[#F1EAE0] rounded-full overflow-hidden my-2"><div className="h-full rounded-full transition-all" style=${{width:v+'%',background:c}}></div></div>
+   <div className="flex items-center justify-between"><span className="text-[11px] text-slate-500">${v<25?'⚠ Nível baixo • sensor reporta reposição necessária':'Sensor OK'}</span><button onClick=${()=>refill(k)} className="text-[11px] font-bold px-2.5 py-1 rounded-lg border border-[#E8DFD5]">Reabastecer</button></div><//>`})}</div></div>`;
+
+ const perfis=()=>{const fv=R.filter(r=>owned.includes(r.c));return html`<div className="p-4"><h2 className="font-bold text-xl mb-3" style=${{color:NV}}>Perfis & Histórico</h2>
+  <div className="flex gap-2 mb-3 overflow-x-auto">${profs.map(x=>html`<${Chip} key=${x.id} on=${x.id===profId} onClick=${()=>selProf(x.id)}>${x.nome}<//>`)}</div>
+  <${Card} className="p-4 space-y-3"><div className="font-bold" style=${{color:NV}}>Preferências de ${pf.nome}</div>
+   <div><div className="text-xs font-bold text-slate-500 mb-1">RESTRIÇÕES ALIMENTARES</div><div className="flex gap-2"><${Chip} on=${pf.lac} onClick=${()=>setP({lac:!pf.lac})}>Sem lactose<//><${Chip} on=${pf.veg} onClick=${()=>setP({veg:!pf.veg})}>Vegetariano<//></div></div>
+   <div><div className="text-xs font-bold text-slate-500 mb-1">PONTO PREFERIDO</div><div className="flex flex-wrap gap-2">${PONTOS.map(x=>html`<${Chip} key=${x} on=${pf.ponto===x} onClick=${()=>setP({ponto:x})}>${x}<//>`)}</div></div>
+   <div><div className="text-xs font-bold text-slate-500 mb-1">PORÇÕES PADRÃO</div><div className="flex gap-2">${[1,2,3,4].map(x=>html`<${Chip} key=${x} on=${pf.n===x} onClick=${()=>setP({n:x})}>${x===4?'4+':x}<//>`)}</div></div>
+   <div><div className="text-xs font-bold text-slate-500 mb-1">"O DE SEMPRE!"</div><select value=${pf.fav} onChange=${e=>{setP({fav:e.target.value});notify('Prato favorito atualizado')}} className="w-full border border-[#E8DFD5] rounded-xl p-2.5 text-sm bg-white">${fv.map(r=>html`<option key=${r.id} value=${r.nome}>${r.nome}</option>`)}</select></div><//>
+  <h3 className="font-bold mt-5 mb-2" style=${{color:NV}}>Últimas refeições preparadas</h3>
+  <div className="space-y-2">${hist.map((h,i)=>html`<${Card} key=${i} className="p-3 flex items-center gap-3"><${Ico} n="ChefHat" c="text-slate-400" s=${20}/><div className="flex-1"><div className="text-sm font-semibold" style=${{color:NV}}>${h.nome}</div><div className="text-[11px] text-slate-500">${h.quem} • ${h.q}</div></div><//>`)}</div></div>`};
+
+ const views={inicio:home,cardapio:menu,cam:camv,chefs:chefs,estoque:estoque,perfis:perfis};
+ const nav=[['inicio','Início','Home'],['chefs','Mini Chefs','Package'],['estoque','Estoque','Boxes'],['perfis','Perfis','Users']];
+ const act=['cardapio','cam'].includes(tab)?'inicio':tab;
+ return html`<div className="max-w-md mx-auto min-h-screen relative pb-24 text-slate-800">
+  <div className="fixed top-2 left-0 right-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-3">${toasts.map(t=>html`<div key=${t.id} className="tIn max-w-sm w-full text-white text-xs rounded-xl px-3 py-2.5 shadow-xl flex gap-2 items-start" style=${{background:NV,borderLeft:'4px solid '+OR}}><${Ico} n="Bell" s=${14}/><span>${t.m}</span></div>`)}</div>
+  ${tab!=='inicio'&&html`<div className="flex items-center justify-between px-4 py-3 text-white" style=${{background:NV}}><div className="text-sm font-extrabold tracking-widest">CHEFE ROBÓTICO <span className="opacity-60 font-normal">• VERTIKA</span></div><div className="flex gap-2"><button onClick=${()=>setSnd(!snd)} className="p-1.5 rounded-full bg-white/10"><${Ico} n=${snd?'Volume2':'VolumeX'} s=${16}/></button><button onClick=${()=>setModal({t:'notif'})} className="p-1.5 rounded-full bg-white/10"><${Ico} n="Bell" s=${16}/></button></div></div>`}
+  ${views[tab]()}
+  <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-[#E8DFD5] grid grid-cols-4 z-40" style=${{paddingBottom:'env(safe-area-inset-bottom,0px)'}}>${nav.map(n=>html`<button key=${n[0]} onClick=${()=>setTab(n[0])} className="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold" style=${{color:act===n[0]?OR:'#94a3b8'}}><${Ico} n=${n[2]} s=${21}/>${n[1]}</button>`)}</div>
+  ${modal&&modal.t==='rec'&&html`<${RecipeModal} r=${modal.r} pf=${pf} stock=${stock} cart=${cart} onClose=${()=>setModal(null)} onStart=${o=>{const r=modal.r;const go=()=>start(r,o.n,o.po,o.mode,o.time);if(r.c!==cart)swapTo(r.c,go);else go()}}/>`}
+  ${modal&&modal.t==='notif'&&html`<${Sheet} title="Central de Notificações" onClose=${()=>setModal(null)}><div className="space-y-2">${log.length?log.map(l=>html`<div key=${l.id} className="bg-white border border-[#E8DFD5] rounded-xl p-3 text-sm"><div className="text-[10px] text-slate-400">${l.t} • Forno Vertika</div>${l.m}</div>`):html`<div className="text-sm text-slate-500">Nenhuma notificação ainda.</div>`}</div><//>`}
+  ${modal&&modal.t==='pick'&&html`<${Sheet} title="Trocar cartucho" onClose=${()=>setModal(null)}><div className="space-y-2">${CH.filter(c=>owned.includes(c.id)).map(c=>html`<button key=${c.id} onClick=${()=>c.id===cart?setModal(null):swapTo(c.id)} className=${'w-full flex items-center gap-3 p-3 rounded-xl bg-white border-2 text-left '+(c.id===cart?'border-[#E86A24]':'border-[#E8DFD5]')}><span className="w-3 h-10 rounded" style=${{background:c.cor}}></span><div><div className="text-[10px] font-bold" style=${{color:c.cor}}>★ ${c.cod}</div><div className="text-sm font-semibold" style=${{color:NV}}>${c.nome}</div></div>${c.id===cart&&html`<span className="ml-auto text-[10px] font-bold text-green-700">ENCAIXADO</span>`}</button>`)}</div><//>`}
+  ${modal&&modal.t==='adj'&&job&&html`<${Sheet} title="Ajustar tempos" onClose=${()=>setModal(null)}><div className="text-sm text-slate-600 mb-3">Adicione ou reduza minutos na fase de dourar. Tempo total atual: <b>${job.min} min</b> (receita original: ${job.r.min} min).</div>
+   <div className="flex items-center justify-center gap-6 py-4"><button onClick=${()=>upd({...J.current,min:Math.max(Math.max(5,job.r.min-3),J.current.min-1)})} className="w-12 h-12 rounded-full text-white text-xl font-bold" style=${{background:NV}}>−</button><div className="text-3xl font-extrabold" style=${{color:NV}}>${job.min-job.r.min>0?'+':''}${job.min-job.r.min} min</div><button onClick=${()=>upd({...J.current,min:Math.min(job.r.min+5,J.current.min+1)})} className="w-12 h-12 rounded-full text-white text-xl font-bold" style=${{background:OR}}>+</button></div>
+   <button onClick=${()=>{notify(`Tempo de dourar ajustado: ${job.min-job.r.min>=0?'+':''}${job.min-job.r.min} min`);setModal(null)}} className="w-full py-3 rounded-2xl text-white font-bold" style=${{background:NV}}>CONFIRMAR</button><//>`}
+  ${swap&&html`<div className="fixed inset-0 z-[70] bg-black/70 flex flex-col items-center justify-center text-white p-6"><div className="text-sm font-bold mb-6">${swap.ph==='out'?'Ejetando cartucho...':'Encaixe magnético em andamento...'}</div>
+   <div className="relative w-40 h-52 flex items-end justify-center"><div className="absolute bottom-0 w-44 h-6 rounded-lg bg-slate-600"></div>
+   <div key=${swap.ph} className=${'w-28 h-40 mb-5 rounded-xl flex items-center justify-center text-center text-xs font-bold px-2 shadow-xl '+(swap.ph==='out'?'sOut':'sIn')} style=${{background:swap.ph==='out'?swap.from.cor:swap.to.cor}}>${swap.ph==='out'?swap.from.cod:swap.to.cod}<br/>${(swap.ph==='out'?swap.from:swap.to).nome.replace('Mini Chef ','')}</div></div></div>`}
+ </div>`}
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script></body></html>
